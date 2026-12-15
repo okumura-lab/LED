@@ -750,6 +750,7 @@ function render(){capture=null;updateCityMeters();
   erase:'けしたいパーツをタップするケロ。',
   edit:chosen?'色や大きさをかえてみるケロ。':'かえたいパーツをタップするケロ。',
   move:chosen?'新しいところをタップするケロ。':'うごかしたいパーツをえらぶケロ。',
+  signal:'道の よこに 赤い しんごうを おくと、そちらの 車が ならぶケロ！',
   head:'右の車にライトをつけて、にこにこにするケロ！',
   tail:'左の車にテールライトをつけるケロ！',
   garland:'うえた木のえだをタップすると、きらきら光るケロ。',
@@ -772,15 +773,15 @@ function drawGarland(g,o){const tree=trees.find(t=>t[0]===o.x&&t[1]===o.y),k=tre
  const star=node('g',{},b);if(o.s.bright){star.setAttribute('class','spark');star.style.animationDelay=(-n*.31)+'s';star.style.animationDuration=(2+n%4*.32)+'s'}
  const intensity=o.s.bright/100;node('circle',{cx:x,cy:y,r:4,fill:o.s.ink,opacity:.22*intensity},star);node('circle',{cx:x,cy:y,r:1.35,fill:intensity?o.s.ink:'#4b5356',opacity:.35+.65*intensity},star);if(n%6===0&&intensity)node('path',{d:'M'+(x-3)+' '+y+'h6m-3-3v6',stroke:o.s.ink,opacity:intensity,'stroke-width':.7},star)}
  if(o===chosen)node('rect',{x:-25,y:-66,width:50,height:67,fill:'none',stroke:'#ffe5ad','stroke-dasharray':'3 3'},b)}
-const cars=[];let elapsed=0,last=0,paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
-for(let id=0;id<4;id++){const g=node('g',{'data-car':id},$('traffic'));
+const cars=[];let last=0,paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
+for(let id=0;id<12;id++){const g=node('g',{'data-car':id},$('traffic'));
  const back=id%2===1;
- const paint=['#82c9d4','#e68b9e','#aa98d9','#e8bc73'][id];
+ const paint=['#82c9d4','#e68b9e','#aa98d9','#e8bc73','#b3d48e','#84baf2','#fa9d76','#c7a4ec','#f2c25b','#87d1bb','#ee91b7','#b3bef2'][id];
  g.innerHTML='<ellipse cx="0" cy="1" rx="27" ry="4" fill="#111933" opacity=".75"/><path d="M-18-7v7m36-7v7" stroke="#1a1e38" stroke-width="7" stroke-linecap="round"/><path d="M-24-6Q-27-15-20-18Q-17-32 0-32Q17-32 20-18Q27-15 24-6Q23-2 18-2H-18Q-24-2-24-6Z" fill="'+paint+'" stroke="#2f2b51" stroke-width="1.4"/><path d="M-16-18Q-15-29 0-29Q15-29 16-18Z" fill="#393e6a"/><path d="M-10-21l5-5m0 5 4-4" fill="none" stroke="#8494ba" stroke-width="1.4" stroke-linecap="round"/><g fill="#464261" stroke="#ffe9d5"><circle cx="-17" cy="-9" r="3.6"/><circle cx="17" cy="-9" r="3.6"/></g>';
  const face=node('g',{'pointer-events':'none'},g);
  if(back)node('rect',{x:-5,y:-5,width:10,height:2,rx:1,fill:'#edd7a7'},g);
- const glow=node('g',{'pointer-events':'none'},g);node('rect',{x:-28,y:-32,width:56,height:38,fill:'transparent'},g);cars.push({g,glow,face})}
-function refreshCars(){for(const [id,c] of cars.entries()){const o=daytime?null:worlds.town.find(item=>item.car===id);clearNode(c.glow);
+ const glow=node('g',{'pointer-events':'none'},g);node('rect',{x:-28,y:-32,width:56,height:38,fill:'transparent'},g);cars.push({g,glow,face,regular:id<4})}
+function refreshCars(){readSignals();for(const [id,c] of cars.entries()){const attached=worlds.town.find(item=>item.car===id);c.lit=!!attached;const o=daytime?null:attached;clearNode(c.glow);
  const happy=!!(o&&o.s.bright>0);
  c.g.setAttribute('aria-label',(id%2?'遠ざかる車':'こちらに来る車')+(happy?'・ライトがついて にこにこ':'・ふつうの顔'));
  c.face.innerHTML=happy?
@@ -789,11 +790,75 @@ function refreshCars(){for(const [id,c] of cars.entries()){const o=daytime?null:
  if(!o)continue;
  const k=o.s.bright/100,rad=2.8*(o.scale||1);for(const x of [-17,17]){const bulb=node('g',{transform:'scale('+(o.flip?-1:1)+' 1)'},c.glow);if(k&&id%2===0)node('path',{d:'M'+(x-2)+' -10l-14 36q15 4 31 0l-13-36z',fill:o.s.ink,opacity:.15*k},bulb);node('circle',{cx:x,cy:-9,r:rad*2.6,fill:o.s.ink,opacity:.16*k},bulb);node('ellipse',{cx:x,cy:-9,rx:rad*1.35,ry:rad*.65,fill:o.s.ink,opacity:k},bulb)}
  if(o===chosen)node('rect',{x:-27,y:-33,width:54,height:37,fill:'none',stroke:'#ffe5ad','stroke-dasharray':'3 3'},c.glow)}}
-function poseCars(){cars.forEach((c,id)=>{let p=(elapsed/30+[.78,.16,.28,.66][id])%1;if(id%2)p=1-p;const d=p*p;c.x=300+(id%2?-1:1)*(7+137*d);c.y=168+234*d;c.zoom=.24+2.08*d;c.g.setAttribute('transform','translate('+c.x+' '+c.y+') scale('+c.zoom+')')});const order=[...cars].sort((a,b)=>a.y-b.y);if(order.some((c,i)=>$('traffic').children[i]!==c.g))order.forEach(c=>$('traffic').append(c.g))}
+// Both lanes count distance from their own entrance. Log depth keeps
+// the spacing proportional to each car's size in perspective.
+const routeLength=2.21, carGap=.305, cruise=.218;
+const lanes=[0,1].map(side=>({side,stops:[],fleet:cars.filter((c,i)=>i%2===side),waiting:[]}));
+for(const lane of lanes){
+ lane.fleet.forEach((c,i)=>{
+  c.progress=i<2?(lane.side?[.51,1.59]:[1.59,.43])[i]:null;
+  c.speed=cruise;
+  if(i>=2){lane.waiting.push(c);c.g.setAttribute('display','none')}
+ });
+}
+function readSignals(){
+ for(const lane of lanes)lane.stops.length=0;
+ for(const o of worlds.town){
+  if(o.kind!=='signal'||o.s.color!=='赤'||!o.s.bright||o.y<160||o.x===300)continue;
+  const edge=9+(o.y-165)*230/215;
+  if(Math.abs(o.x-300)>edge+100)continue;
+  const lane=lanes[o.x<300?1:0];
+  const depth=Math.log1p(Math.max(0,o.y-168)/37);
+  const line=lane.side?routeLength-depth-.17:depth-.035;
+  lane.stops.push(Math.max(.025,Math.min(routeLength-.025,line)));
+ }
+}
+function advanceLane(lane,dt){
+ const running=lane.fleet.filter(c=>c.progress!==null).sort((a,b)=>b.progress-a.progress);
+ let lead=Infinity;
+ for(const c of running){
+  let limit=lead-carGap;
+  for(const stop of lane.stops)if(stop>=c.progress-1e-8)limit=Math.min(limit,stop);
+  const room=Math.max(0,limit-c.progress);
+  // Leave a small reaction gap before a stopped follower starts.
+  const hold=c.speed===0&&limit===lead-carGap&&room<.017;
+  const target=hold?0:Math.min(cruise,Math.sqrt(.56*room));
+  c.speed=Math.min(c.speed+.28*dt,target);
+  const distance=Math.min(room,c.speed*dt);
+  c.progress+=distance;
+  if(distance>=room)c.speed=0;
+  if(c.progress>=routeLength){
+   c.progress=null;c.g.setAttribute('display','none');lane.waiting.push(c);
+  }else lead=c.progress;
+ }
+ if(lane.waiting.length&&lead>=(lane.stops.length ? .39 : 1.045)){
+  const i=lane.waiting.findIndex(c=>c.regular||c.lit||lane.stops.length);
+  if(i>=0){
+   const c=lane.waiting.splice(i,1)[0];c.progress=0;c.speed=cruise;c.g.removeAttribute('display');
+  }
+ }
+}
+function poseCars(dt=0){
+ if(dt)for(const lane of lanes)advanceLane(lane,dt);
+ const order=[];
+ cars.forEach((c,id)=>{
+  if(c.progress===null)return;
+  const z=id%2?routeLength-c.progress:c.progress;
+  const d=37*Math.expm1(z);
+  c.x=300+(id%2?-1:1)*(7+137*d/234);c.y=168+d;c.zoom=.25*Math.exp(z);
+  c.g.setAttribute('transform','translate('+c.x+' '+c.y+') scale('+c.zoom+')');
+  c.g.setAttribute('opacity',Math.min(1,z/.09));
+  order.push(c);
+ });
+ order.sort((a,b)=>a.y-b.y);
+ const traffic=$('traffic');
+ if(order.some((c,i)=>traffic.children[i]!==c.g))traffic.prepend(...order.map(c=>c.g));
+}
 function carAt(x,y){if(world==="room")return null;
  const extra=compactScreen.matches?(zoomed?9:19):3;
  let closest=null, distance=Infinity;
  cars.forEach((c,id)=>{
+  if(c.progress===null)return;
   if((tool==='head'&&id%2)||(tool==='tail'&&!(id%2)))return;
   const dx=Math.max(0,Math.abs(x-c.x)-26*c.zoom);
   const dy=Math.max(0,Math.abs(y-c.y+14*c.zoom)-18*c.zoom);
@@ -866,7 +931,7 @@ const residentMotion=(()=>{
  };
 })();
 
-function frame(t){if(world==='room'){const dt=Math.min(80,t-(last||t))/1000;residentMotion(dt);if(!daytime&&moonlit)floatVisitor(dt)}if(world==='town'&&!paused){elapsed+=Math.min(80,t-(last||t))/1000;poseCars()}last=t;requestAnimationFrame(frame)}
+function frame(t){if(world==='room'){const dt=Math.min(80,t-(last||t))/1000;residentMotion(dt);if(!daytime&&moonlit)floatVisitor(dt)}if(world==='town'&&!paused){poseCars(Math.min(80,t-(last||t))/1000)}last=t;requestAnimationFrame(frame)}
 function pauseLabel(){$('pauseCar').textContent=paused?'車を走らせる':'車を止める'}$('pauseCar').onclick=()=>{paused=!paused;pauseLabel()};pauseLabel();poseCars();requestAnimationFrame(frame);
 $('flip').onchange=$('size').oninput=$('eg').oninput=$('v').oninput=$('coat').onchange=adjust;stageView();choose('algo');describe('algo',getLight(),false,false);
 for(const key of ['eg','v','coat']){
